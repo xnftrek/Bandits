@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>BANDITS — Europe 1944</title>
+<meta name="description" content="Bandits — an old school WWII combat flight simulator in the browser. Fly the P-47, P-51 and Spitfire over Europe, 1944. Keyboard, controller or tilt.">
+<meta name="theme-color" content="#101418">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <style>
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -53,8 +55,10 @@
   #tc .s { --b2: calc(var(--b) * .8); width: var(--b2); height: var(--b2); top: calc(var(--st) + 8px); font-size: calc(var(--b) * .17); }
   #tc .pause { right: calc(var(--sr) + var(--m)); } #tc .view { right: calc(var(--sr) + var(--m) + (var(--b) * .8 + 10px)); } #tc .tgt { right: calc(var(--sr) + var(--m) + (var(--b) * .8 + 10px) * 2); } #tc .neu { right: calc(var(--sr) + var(--m) + (var(--b) * .8 + 10px) * 3); }
 </style>
+<style>#rot{display:none;position:fixed;inset:0;z-index:99;background:#101418;color:#ffcf40;font:600 20px system-ui,sans-serif;align-items:center;justify-content:center;text-align:center;padding:24px}@media (pointer:coarse) and (orientation:portrait){#rot{display:flex}}</style>
 </head>
 <body>
+<div id="rot">Turn your device sideways to fly</div>
 <canvas id="gl"></canvas>
 <canvas id="hud"></canvas>
 <div id="menu" class="ovl">
@@ -1568,6 +1572,21 @@ const GFX = (() => {
   const safe = { l: 0, r: 0, t: 0, b: 0 };
   const tilt = { g: null, n: null, look: null };
   window.__tilt = (x, y, z) => { tilt.g = [x, y, z]; };
+  // Browser tilt (web build on a phone or tablet, no native wrapper): the motion sensor feeds the same __tilt entry point.
+  // devicemotion reports in device axes (x right, y top in portrait, z out of the glass), so it is turned into screen axes with the screen's rotation.
+  // iOS reports gravity itself; other browsers report the reaction to it (opposite sign), per the spec.
+  const webTilt = { on: false, asked: false };
+  function startWebTilt() {
+    if (IOS || !TOUCH || webTilt.on || !window.DeviceMotionEvent) return;
+    const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), sgn = apple ? 1 : -1;
+    const listen = () => { webTilt.on = true; addEventListener('devicemotion', e => { const a = e.accelerationIncludingGravity; if (!a || a.x == null) return;
+      const th = ((screen.orientation && screen.orientation.angle != null ? screen.orientation.angle : (window.orientation || 0)) || 0) * D2R, c = Math.cos(th), sn = Math.sin(th);
+      window.__tilt(sgn * (a.x * c - a.y * sn), sgn * (a.x * sn + a.y * c), sgn * a.z); }); };
+    if (typeof DeviceMotionEvent.requestPermission === 'function') { if (webTilt.asked) return; webTilt.asked = true;      // iOS Safari: must be asked from a tap
+      DeviceMotionEvent.requestPermission().then(r => { if (r === 'granted') listen(); else note('Tilt needs motion access — allow it in Safari and reload', 6); }).catch(() => { webTilt.asked = false; }); }
+    else listen();
+  }
+  if (!IOS && TOUCH) { addEventListener('touchend', startWebTilt, { passive: true }); addEventListener('click', startWebTilt); }
   function tiltAngles() { const g = tilt.g, m = Math.hypot(g[0], g[1], g[2]) || 1; return [Math.asin(clamp(g[0] / m, -1, 1)), Math.atan2(-g[2], -g[1])]; }   // [bank of the screen, lean-back from vertical]
   function setNeutral(quiet) { if (!tilt.g) { if (!quiet) note('No tilt sensor data', 2); return; } tilt.n = tiltAngles(); if (!quiet) note('Tilt neutral set', 1.5); }
   function tiltCtl() {
