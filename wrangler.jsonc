@@ -1,0 +1,6 @@
+{
+  // Static site: Cloudflare serves everything in ./public. No Worker code.
+  "name": "bandits",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public" }
+}
