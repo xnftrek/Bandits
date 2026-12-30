@@ -1586,9 +1586,19 @@ const GFX = (() => {
   function startWebTilt() {
     if (IOS || !TOUCH || webTilt.on || !window.DeviceMotionEvent) return;
     const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), sgn = apple ? 1 : -1;
+    // Which way is up on the screen? On Apple devices the sensor axes are fixed to the hardware (y = top in portrait) and the reported screen
+    // angle is not dependable, so the turn is read from gravity itself: the hardware edge that gravity points along is the bottom of the picture.
+    // Elsewhere the screen's reported rotation is used.
+    let turn = null;
     const listen = () => { webTilt.on = true; addEventListener('devicemotion', e => { const a = e.accelerationIncludingGravity; if (!a || a.x == null) return;
-      const th = ((screen.orientation && screen.orientation.angle != null ? screen.orientation.angle : (window.orientation || 0)) || 0) * D2R, c = Math.cos(th), sn = Math.sin(th);
-      window.__tilt(sgn * (a.x * c - a.y * sn), sgn * (a.x * sn + a.y * c), sgn * a.z); }); };
+      const gx = sgn * a.x, gy = sgn * a.y, gz = sgn * a.z, m = Math.hypot(gx, gy, gz) || 1; let th;
+      if (apple) { const land = innerWidth > innerHeight;
+        if (land) { if (Math.abs(gx) > 0.3 * m || turn === null || turn === 0 || turn === 180) turn = gx <= 0 ? 90 : 270; }
+        else if (Math.abs(gy) > 0.3 * m || turn === null || turn === 90 || turn === 270) turn = gy <= 0 ? 0 : 180;
+        th = turn * D2R; }
+      else th = ((screen.orientation && screen.orientation.angle != null ? screen.orientation.angle : (window.orientation || 0)) || 0) * D2R;
+      const c = Math.cos(th), sn = Math.sin(th);
+      window.__tilt(gx * c - gy * sn, gx * sn + gy * c, gz); }); };
     if (typeof DeviceMotionEvent.requestPermission === 'function') { if (webTilt.asked) return; webTilt.asked = true;      // iOS Safari: must be asked from a tap
       DeviceMotionEvent.requestPermission().then(r => { if (r === 'granted') listen(); else note('Tilt needs motion access — allow it in Safari and reload', 6); }).catch(() => { webTilt.asked = false; }); }
     else listen();
